@@ -1,0 +1,110 @@
+"""Firma Bilgileri ekranı / sihirbazı + Ayarlar sekmesi."""
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QPixmap
+from PyQt6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout,
+                             QLabel, QLineEdit, QMessageBox, QPushButton, QTextEdit, QVBoxLayout, QWidget)
+
+from core import config, db
+
+
+class FirmaBilgileriWidget(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.unvan = QLineEdit()
+        self.adres = QTextEdit()
+        self.telefon = QLineEdit()
+        self.email = QLineEdit()
+        self.logo_yolu = QLineEdit()
+        self.logo_yolu.setReadOnly(True)
+        self.logo_onizleme = QLabel("Logo önizlemesi")
+        self.logo_onizleme.setFixedSize(120, 120)
+        self.logo_onizleme.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        logo_btn = QPushButton("Logo Yükle")
+        logo_btn.setMinimumHeight(48)
+        logo_btn.clicked.connect(self._logo_sec)
+        kayit_btn = QPushButton("Kaydet")
+        kayit_btn.setMinimumHeight(48)
+        kayit_btn.clicked.connect(self.kaydet)
+        form = QFormLayout()
+        form.addRow("Firma Unvanı:", self.unvan)
+        form.addRow("Adres:", self.adres)
+        form.addRow("Telefon:", self.telefon)
+        form.addRow("E-posta:", self.email)
+        form.addRow("Logo:", logo_btn)
+        form.addRow(self.logo_onizleme)
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        layout.addWidget(kayit_btn)
+        self.yukle()
+
+    def _logo_sec(self):
+        yol, _ = QFileDialog.getOpenFileName(self, "Logo Seç", "", "Resim (*.png *.jpg *.jpeg)")
+        if yol:
+            self.logo_yolu.setText(yol)
+            pix = QPixmap(yol)
+            if pix.isNull():
+                self.logo_onizleme.setText("Logo önizlemesi")
+            else:
+                self.logo_onizleme.setPixmap(pix.scaled(120, 120, Qt.AspectRatioMode.KeepAspectRatio))
+
+    def yukle(self):
+        bilgi = db.firma_get_all()
+        self.unvan.setText(bilgi.get("unvan", ""))
+        self.adres.setPlainText(bilgi.get("adres", ""))
+        self.telefon.setText(bilgi.get("telefon", ""))
+        self.email.setText(bilgi.get("email", ""))
+        self.logo_yolu.setText(bilgi.get("logo_yolu", ""))
+        if self.logo_yolu.text():
+            pix = QPixmap(self.logo_yolu.text())
+            if not pix.isNull():
+                self.logo_onizleme.setPixmap(pix.scaled(120, 120, Qt.AspectRatioMode.KeepAspectRatio))
+
+    def kaydet(self):
+        if not self.unvan.text().strip():
+            QMessageBox.warning(self, "Uyarı", "Firma Unvanı boş olamaz.")
+            return
+        db.firma_kaydet({"unvan": self.unvan.text().strip(), "adres": self.adres.toPlainText().strip(),
+                         "telefon": self.telefon.text().strip(), "email": self.email.text().strip(),
+                         "logo_yolu": self.logo_yolu.text().strip()})
+        QMessageBox.information(self, "Kaydedildi", "Firma bilgileri kaydedildi.")
+
+    def bilgi(self) -> dict:
+        return {"unvan": self.unvan.text().strip(), "adres": self.adres.toPlainText().strip(),
+                "telefon": self.telefon.text().strip(), "email": self.email.text().strip(),
+                "logo_yolu": self.logo_yolu.text().strip()}
+
+
+class FirmaSihirbazi(QDialog):
+    """İlk açılış sihirbazı: Kaydetmeden kapanmaz."""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Firma Bilgileri")
+        self.setModal(True)
+        self.widget = FirmaBilgileriWidget(self)
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel("Hoş geldiniz! Lütfen bir kere firma bilgilerinizi yazın."))
+        layout.addWidget(self.widget)
+        self.setMinimumSize(520, 480)
+
+    def closeEvent(self, event):
+        if not db.firma_var_mi():
+            QMessageBox.warning(self, "Firma Bilgileri", "Kaydetmeden program kilitli kalır. Lütfen firma bilgilerinizi kaydedin.")
+            event.ignore()
+        else:
+            event.accept()
+
+
+class AyarlarWidget(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.firma = FirmaBilgileriWidget(self)
+        self.barkod_boyut = QComboBox()
+        self.barkod_boyut.addItems(["50x25", "100x50"])
+        self.barkod_boyut.setCurrentText(config.al("barkod_boyutu", "50x25"))
+        self.barkod_boyut.setMinimumHeight(48)
+        self.barkod_boyut.currentTextChanged.connect(lambda v: config.ayarla("barkod_boyutu", v))
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel("Firma Bilgileri"))
+        layout.addWidget(self.firma)
+        layout.addWidget(QLabel("Barkod etiketi boyutu:"))
+        layout.addWidget(self.barkod_boyut)

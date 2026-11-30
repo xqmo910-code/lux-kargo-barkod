@@ -1,0 +1,23 @@
+name: Build Windows
+
+on: push
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Python 3.13 kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Bağımlılıkları kur
+        run: pip install -r requirements.txt
+      - name: PyInstaller ile exe üret
+        run: pyinstaller --onefile --windowed --name LuxKargoBarkod main.py
+      - name: Artifact yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: LuxKargoBarkod
+          path: dist/LuxKargoBarkod.exe

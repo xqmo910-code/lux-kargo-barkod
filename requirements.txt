@@ -1,0 +1,6 @@
+PyQt6
+openpyxl
+reportlab
+platformdirs
+python-barcode
+Pillow
