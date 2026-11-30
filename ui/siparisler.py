@@ -1,10 +1,11 @@
-"""Siparişler sekmesi: Excel yükleme, manuel ekleme, liste."""
+"""Siparişler sekmesi: Excel yükleme, manuel ekleme, liste, durum takibi."""
+import re
 import unicodedata
-from datetime import datetime
+from datetime import date, datetime
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLineEdit,
-                             QMessageBox, QPushButton, QTableWidget, QTableWidgetItem,
+from PyQt6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
+                             QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem,
                              QVBoxLayout, QWidget)
 from openpyxl import load_workbook
 
@@ -12,22 +13,38 @@ from core import db
 from core.etiket.sablonlar import sablon_olustur
 
 SUTUN_ALIASLARI = {
-    "siparis_no": ["siparis no", "siparisno", "siparis numaras"],
-    "tarih": ["tarih"],
-    "urun_adi": ["urun adi", "urun"],
-    "urun_sku": ["urun sku", "sku"],
-    "adet": ["adet"],
-    "musteri_ad": ["musteri ad", "musteri", "musteri adi"],
-    "musteri_adres": ["adres"],
-    "musteri_il": ["il"],
-    "musteri_telefon": ["telefon"],
+    "siparis_no": ["siparis no", "siparisno", "siparis numaras", "siparis numarasi", "siparisnu", "siparis"],
+    "tarih": ["tarih", "siparis tarihi"],
+    "urun_adi": ["urun adi", "urun", "urun ismi"],
+    "urun_sku": ["urun sku", "urun kodu", "sku", "stok kodu"],
+    "adet": ["adet", "miktar", "adet sayisi", "parca"],
+    "musteri_ad": ["musteri ad", "musteri", "musteri adi", "alici", "alici ad", "saticı adi"],
+    "musteri_adres": ["adres", "acik adres", "alici adres"],
+    "musteri_il": ["il", "sehir"],
+    "musteri_telefon": ["telefon", "tel", "telefon numarasi", "musteri telefon"],
+    "durum": ["durum", "status"],
 }
+ZORUNLU_ALANLAR = ("siparis_no", "urun_adi", "musteri_ad")
 
 
 def _normalize(metin: str) -> str:
     m = str(metin or "").strip().lower().replace("İ", "i").replace("I", "ı")
     m = "".join(c for c in unicodedata.normalize("NFKD", m) if not unicodedata.combining(c))
-    return m.strip()
+    m = re.sub(r"[^a-z0-9]+", " ", m)
+    return re.sub(r"\s+", " ", m).strip()
+
+
+def _hucre(deger):
+    """Excel hücresi -> temiz metin (datetime -> YYYY-MM-DD, sayılar düzgün)."""
+    if deger is None:
+        return ""
+    if isinstance(deger, datetime):
+        return deger.strftime("%Y-%m-%d")
+    if isinstance(deger, date):
+        return deger.strftime("%Y-%m-%d")
+    if isinstance(deger, float) and deger.is_integer():
+        return str(int(deger))
+    return str(deger).strip()
 
 
 class ManuelEkleDialog(QDialog):
@@ -59,18 +76,35 @@ class ManuelEkleDialog(QDialog):
 class SiparisDetayDialog(QDialog):
     def __init__(self, siparis: dict, parent=None):
         super().__init__(parent)
+        self.siparis = siparis
         self.setWindowTitle(f"Sipariş: {siparis.get('siparis_no', '')}")
         form = QFormLayout()
-        for k in ["siparis_no", "tarih", "urun_adi", "urun_sku", "adet", "musteri_ad",
-                  "musteri_adres", "musteri_il", "musteri_telefon", "durum"]:
-            form.addRow(f"{k}:", QLineEdit(str(siparis.get(k, ""))))
+        for k, etiket in [("siparis_no", "Sipariş No"), ("tarih", "Tarih"), ("urun_adi", "Ürün Adı"),
+                          ("urun_sku", "Ürün SKU"), ("adet", "Adet"), ("musteri_ad", "Müşteri Ad"),
+                          ("musteri_adres", "Adres"), ("musteri_il", "İl"), ("musteri_telefon", "Telefon")]:
+            form.addRow(f"{etiket}:", QLineEdit(str(siparis.get(k, ""))))
+        self.durum = QComboBox()
+        self.durum.addItems(list(db.DURUMLAR))
+        self.durum.setMinimumHeight(48)
+        if siparis.get("durum") in db.DURUMLAR:
+            self.durum.setCurrentText(siparis["durum"])
+        form.addRow("Durum:", self.durum)
+        kayit = QPushButton("Kaydet"); kayit.setMinimumHeight(48)
+        kayit.clicked.connect(self._kaydet)
         bas = QPushButton("Bas"); bas.setMinimumHeight(48)
-        bas.clicked.connect(lambda: self._bas(siparis))
-        layout = QVBoxLayout(self); layout.addLayout(form); layout.addWidget(bas)
+        bas.clicked.connect(self._bas)
+        layout = QVBoxLayout(self); layout.addLayout(form); layout.addWidget(kayit); layout.addWidget(bas)
+        self._yenile = getattr(parent, "yenile", None)
 
-    def _bas(self, siparis):
+    def _kaydet(self):
+        db.siparis_guncelle(int(self.siparis["id"]), {"durum": self.durum.currentText()})
+        if self._yenile:
+            self._yenile()
+        QMessageBox.information(self, "Kaydedildi", "Durum güncellendi.")
+
+    def _bas(self):
         if self.parent() and hasattr(self.parent(), "bas_sekmesine_gec"):
-            self.parent().bas_sekmesine_gec(siparis["id"])
+            self.parent().bas_sekmesine_gec(self.siparis["id"])
         self.accept()
 
 
@@ -87,12 +121,18 @@ class SiparislerWidget(QWidget):
         self.arama = QLineEdit(); self.arama.setPlaceholderText("Sipariş no / müşteri adı / SKU ile ara")
         self.arama.setMinimumHeight(48)
         self.arama.textChanged.connect(self.yenile)
+        self.durum_filtre = QComboBox()
+        self.durum_filtre.addItems(["Tümü", *db.DURUMLAR])
+        self.durum_filtre.setMinimumHeight(48)
+        self.durum_filtre.currentTextChanged.connect(lambda _: self.yenile())
         self.tablo = QTableWidget(0, 9)
         self.tablo.setHorizontalHeaderLabels(["Seçim", "Sipariş No", "Tarih", "Ürün", "SKU", "Adet", "Müşteri", "İl", "Durum"])
         self.tablo.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.tablo.itemDoubleClicked.connect(self.detay_ac)
         ust = QHBoxLayout(); ust.addWidget(excel_btn); ust.addWidget(manuel_btn); ust.addWidget(sablon_btn)
-        layout = QVBoxLayout(self); layout.addLayout(ust); layout.addWidget(self.arama); layout.addWidget(self.tablo)
+        alt = QHBoxLayout(); alt.addWidget(self.arama); alt.addWidget(QLabel("Durum:"))
+        alt.addWidget(self.durum_filtre)
+        layout = QVBoxLayout(self); layout.addLayout(ust); layout.addLayout(alt); layout.addWidget(self.tablo)
         self.yenile()
 
     def sablon_indir(self):
@@ -112,31 +152,51 @@ class SiparislerWidget(QWidget):
             if not satirlar:
                 QMessageBox.warning(self, "Excel", "Excel boş.")
                 return
-            basliklar = [_normalize(c) for c in satirlar[0]]
-            esleme = {}
-            for alan, aliaslar in SUTUN_ALIASLARI.items():
-                for i, b in enumerate(basliklar):
-                    if any(b.startswith(a) or b == a for a in aliaslar):
-                        esleme[alan] = i; break
-            eklenen = 0
-            for satir in satirlar[1:]:
+            # Başlığı ilk 5 satırda ara (üstte başlık dışı satır olabilir)
+            baslik_idx, esleme = None, {}
+            for idx, satir in enumerate(satirlar[:5]):
+                basliklar = [_normalize(_hucre(c)) for c in satir]
+                aday = {}
+                for alan, aliaslar in SUTUN_ALIASLARI.items():
+                    for i, b in enumerate(basliklar):
+                        if b and any(b == a or b.startswith(a + " ") or a.startswith(b + " ") for a in aliaslar):
+                            aday[alan] = i
+                            break
+                if "siparis_no" in aday:
+                    baslik_idx, esleme = idx, aday
+                    break
+            if baslik_idx is None:
+                QMessageBox.critical(self, "Excel", "Başlık satırı bulunamadı. 'Sipariş No' sütunu gerekli.")
+                return
+            eksik = [a for a in ZORUNLU_ALANLAR if a not in esleme]
+            if eksik:
+                QMessageBox.critical(self, "Excel",
+                                     "Eksik sütunlar: " + ", ".join(eksik) +
+                                     "\nBaşlıkları şablondaki gibi yazın.")
+                return
+            eklenen, atlanan = 0, []
+            for si, satir in enumerate(satirlar[baslik_idx + 1:], start=baslik_idx + 2):
                 if not any(v not in (None, "") for v in satir):
                     continue
-                s = {}
-                for alan, i in esleme.items():
-                    v = satir[i] if i < len(satir) else ""
-                    s[alan] = str(v) if v is not None else ""
-                if hasattr(s.get("tarih", ""), "strftime"):
-                    pass
+                s = {alan: _hucre(satir[i] if i < len(satir) else "") for alan, i in esleme.items()}
                 try:
-                    s["adet"] = int(s.get("adet", 1) or 1)
+                    s["adet"] = int(float(s.get("adet", 1) or 1))
                 except (ValueError, TypeError):
                     s["adet"] = 1
+                s.setdefault("durum", "Yeni")
+                if s.get("durum") not in db.DURUMLAR:
+                    s["durum"] = "Yeni"
                 if not s.get("siparis_no"):
+                    atlanan.append(f"{si}. satır: Sipariş No boş")
                     continue
-                if db.siparis_ekle(s):
+                if db.siparis_ekle(s) is None:
+                    atlanan.append(f"{si}. satır: {s['siparis_no']} zaten kayıtlı")
+                else:
                     eklenen += 1
-            QMessageBox.information(self, "Excel", f"{eklenen} sipariş yüklendi.")
+            mesaj = f"{eklenen} sipariş yüklendi."
+            if atlanan:
+                mesaj += f"\n{len(atlanan)} satır atlandı:\n" + "\n".join(atlanan[:10])
+            QMessageBox.information(self, "Excel", mesaj)
             self.yenile()
         except Exception as e:
             QMessageBox.critical(self, "Hata", f"Excel okunamadı: {e}")
@@ -154,7 +214,11 @@ class SiparislerWidget(QWidget):
             self.yenile()
 
     def yenile(self):
-        siparisler = db.siparisleri_listele(self.arama.text())
+        siparisler = db.siparisleri_listele(self.arama.text(), self.durum_filtre.currentText())
+        try:
+            self.tablo.itemChanged.disconnect(self._secim_degisti)
+        except TypeError:
+            pass
         self.tablo.setRowCount(len(siparisler))
         self._satir_ids = []
         for r, s in enumerate(siparisler):

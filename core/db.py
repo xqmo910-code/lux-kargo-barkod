@@ -121,16 +121,25 @@ def siparis_ekle(s: dict) -> int | None:
         conn.close()
 
 
-def siparisleri_listele(filtre: str = "") -> list[dict]:
+DURUMLAR = ("Yeni", "Basıldı", "Kargoda", "Teslim Etti")
+
+
+def siparisleri_listele(filtre: str = "", durum: str = "") -> list[dict]:
     conn = baglan()
     try:
+        kosul, parametre = [], []
         if filtre.strip():
             f = f"%{filtre.strip()}%"
-            cur = conn.execute("""SELECT * FROM siparisler
-                WHERE siparis_no LIKE ? OR musteri_ad LIKE ? OR urun_sku LIKE ?
-                ORDER BY id DESC""", (f, f, f))
-        else:
-            cur = conn.execute("SELECT * FROM siparisler ORDER BY id DESC")
+            kosul.append("(siparis_no LIKE ? OR musteri_ad LIKE ? OR urun_sku LIKE ?)")
+            parametre += [f, f, f]
+        if durum and durum != "Tümü":
+            kosul.append("durum = ?")
+            parametre.append(durum)
+        sql = "SELECT * FROM siparisler"
+        if kosul:
+            sql += " WHERE " + " AND ".join(kosul)
+        sql += " ORDER BY id DESC"
+        cur = conn.execute(sql, parametre)
         return [dict(r) for r in cur.fetchall()]
     finally:
         conn.close()

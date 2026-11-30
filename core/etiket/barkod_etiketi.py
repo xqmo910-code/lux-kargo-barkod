@@ -7,29 +7,12 @@ from pathlib import Path
 import barcode
 from barcode.writer import ImageWriter
 from reportlab.lib.units import mm
-from reportlab.pdfbase import pdfmetrics
-from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
 from core import db
+from core.etiket.fontlar import font_kaydet as _font_kaydet
 
 BOYUTLAR = {"50x25": (50 * mm, 25 * mm), "100x50": (100 * mm, 50 * mm)}
-
-
-def _font_kaydet():
-    for ad, normal, bold in [
-        ("Liberation Sans", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-         "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
-        ("DejaVu Sans", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
-    ]:
-        try:
-            pdfmetrics.registerFont(TTFont(ad, normal))
-            pdfmetrics.registerFont(TTFont(ad + "-Bold", bold))
-            return ad
-        except Exception:
-            continue
-    return "Helvetica"
 
 
 def sku_uret() -> str:
