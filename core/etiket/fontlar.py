@@ -1,20 +1,11 @@
-"""PDF font çözümleme (paketlenen fontlar öncelikli).
-
-Windows'ta /usr/share yok; o yüzden önce proje içindeki fonts/ klasörü,
-sonra Debian sistem fontları, en son Helvetica kullanılır.
-PyInstaller'da fonts/ datas olarak paketlenir (build.spec).
-"""
 import sys
 from pathlib import Path
 
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
-_kayitli = False
-
 
 def _adaylar():
-    # Proje kökü: bu dosya core/etiket/fontlar.py -> kök = parents[2]; PyInstaller'da _MEIPASS
     kokler = [Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))]
     aday = []
     for kok in kokler:
@@ -31,25 +22,31 @@ def _adaylar():
     return aday
 
 
-def font_kaydet():
-    """Kayıtlı font adını döndürür (örn. 'Liberation Sans'), yoksa 'Helvetica'."""
-    global _kayitli
-    if _kayitli:
-        for ad, _, _ in _adaylar():
-            try:
-                pdfmetrics.getFont(ad)
-                return ad
-            except Exception:
-                continue
-        return "Helvetica"
-    for ad, normal, bold in _adaylar():
+def font_kaydet(istenen: str = ""):
+    aday = _adaylar()
+    for ad, normal, bold in aday:
+        try:
+            pdfmetrics.getFont(ad)
+            continue
+        except Exception:
+            pass
         try:
             if not Path(normal).exists() or not Path(bold).exists():
                 continue
             pdfmetrics.registerFont(TTFont(ad, str(normal)))
             pdfmetrics.registerFont(TTFont(ad + "-Bold", str(bold)))
             pdfmetrics.registerFontFamily(ad, normal=ad, bold=ad + "-Bold")
-            _kayitli = True
+        except Exception:
+            continue
+    if istenen:
+        try:
+            pdfmetrics.getFont(istenen)
+            return istenen
+        except Exception:
+            pass
+    for ad, _, _ in aday:
+        try:
+            pdfmetrics.getFont(ad)
             return ad
         except Exception:
             continue

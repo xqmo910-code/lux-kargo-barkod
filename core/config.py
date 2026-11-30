@@ -5,7 +5,12 @@ from pathlib import Path
 from core.paths import AYARLAR
 
 VARSAYILAN = {
-    "barkod_boyutu": "50x25",  # "50x25" veya "100x50"
+    "kargo_boyutu": "A5 (148x210)",
+    "barkod_boyutu": "50x25",
+    "font_ayari": "Liberation Sans",
+    "yazi_boyutu": "Normal (11pt)",
+    "kopya_sayisi": 1,
+    "varsayilan_yazici": "",
 }
 
 

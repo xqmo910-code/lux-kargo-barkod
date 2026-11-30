@@ -25,11 +25,25 @@ class BasWidget(QWidget):
         self.bas_btn = QPushButton("BAS")
         self.bas_btn.setMinimumHeight(72)
         self.bas_btn.clicked.connect(self.bas)
+        self.ozet = QLabel("")
+        self.ozet.setWordWrap(True)
+        self.ozet_yenile()
         kartlar = QHBoxLayout(); kartlar.addWidget(self.kargo_kart); kartlar.addWidget(self.barkod_kart)
         layout = QVBoxLayout(self)
         layout.addWidget(self.sayi)
+        layout.addWidget(self.ozet)
         layout.addLayout(kartlar)
         layout.addWidget(self.bas_btn)
+
+    def ozet_yenile(self):
+        self.ozet.setText(
+            f"Kargo: {config.al('kargo_boyutu', 'A5 (148x210)')} | Barkod: {config.al('barkod_boyutu', '50x25')} | "
+            f"{config.al('font_ayari', 'Liberation Sans')} {config.al('yazi_boyutu', 'Normal (11pt)')} | "
+            f"Kopya: {config.al('kopya_sayisi', 1)}")
+        try:
+            self.sayi.setText(self.sayi.text().split(' | ')[0])
+        except Exception:
+            pass
 
     def _kart_stil(self):
         for kart in (self.kargo_kart, self.barkod_kart):
@@ -40,6 +54,7 @@ class BasWidget(QWidget):
 
     def secimi_yenile(self, siparisler: list):
         self.sayi.setText(f"{len(siparisler)} sipariş seçildi")
+        self.ozet_yenile()
 
     def bas(self):
         if not db.firma_var_mi():
@@ -59,21 +74,34 @@ class BasWidget(QWidget):
             QMessageBox.warning(self, "Uyarı", "Kargo Etiketi ve/veya Barkod seçin.")
             return
         firma = db.firma_get_all()
-        boyut = config.al("barkod_boyutu", "50x25")
+        kb = config.al("kargo_boyutu", "A5 (148x210)")
+        bb = config.al("barkod_boyutu", "50x25")
+        font = config.al("font_ayari", "Liberation Sans")
+        yazi = config.al("yazi_boyutu", "Normal (11pt)")
+        try:
+            kopya = int(config.al("kopya_sayisi", 1) or 1)
+        except (TypeError, ValueError):
+            kopya = 1
+        kopya = max(1, min(5, kopya))
         sayac = 0
         uretilen_yollar = []
         for s in siparisler:
             for tip in tipler:
-                if tip == "kargo":
-                    yol = pdf_yolu(s["siparis_no"], "kargo")
-                    kargo_etiketi_uret(s, firma, yol)
-                else:
-                    yol = pdf_yolu(s["siparis_no"], "barkod")
-                    barkod_etiketi_uret(s, boyut, yol)
-                uretilen_yollar.append(yol)
-                db.etiket_log_ekle(s["siparis_no"], tip, yol)
-                db.siparis_guncelle(s["id"], {"durum": "Basıldı"})
-                sayac += 1
+                for k in range(kopya):
+                    if tip == "kargo":
+                        yol = pdf_yolu(s["siparis_no"], "kargo")
+                        if k:
+                            yol = yol.with_name(f"{yol.stem}_{k+1}.pdf")
+                        kargo_etiketi_uret(s, firma, yol, kb, font, yazi)
+                    else:
+                        yol = pdf_yolu(s["siparis_no"], "barkod")
+                        if k:
+                            yol = yol.with_name(f"{yol.stem}_{k+1}.pdf")
+                        barkod_etiketi_uret(s, bb, yol, font, yazi)
+                    uretilen_yollar.append(yol)
+                    db.etiket_log_ekle(s["siparis_no"], tip, yol)
+                    db.siparis_guncelle(s["id"], {"durum": "Basıldı"})
+                    sayac += 1
         ana.siparisler_widget.yenile()
         kutu = QMessageBox(self)
         kutu.setWindowTitle("Bitti")
