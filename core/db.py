@@ -6,6 +6,13 @@ from pathlib import Path
 from core.paths import VERITABANI
 
 
+def _adet(v) -> int:
+    try:
+        return int(float(v or 1))
+    except (ValueError, TypeError):
+        return 1
+
+
 def baglan():
     VERITABANI.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(VERITABANI))
@@ -17,10 +24,6 @@ def init_db() -> None:
     conn = baglan()
     try:
         conn.executescript("""
-        CREATE TABLE IF NOT EXISTS ayarlar (
-            anahtar TEXT PRIMARY KEY,
-            deger TEXT
-        );
         CREATE TABLE IF NOT EXISTS firma_bilgi (
             anahtar TEXT PRIMARY KEY,
             deger TEXT
@@ -46,26 +49,6 @@ def init_db() -> None:
             pdf_yolu TEXT
         );
         """)
-        conn.commit()
-    finally:
-        conn.close()
-
-
-# --- ayarlar ---
-def ayar_get(anahtar, varsayilan=""):
-    conn = baglan()
-    try:
-        cur = conn.execute("SELECT deger FROM ayarlar WHERE anahtar=?", (anahtar,))
-        satir = cur.fetchone()
-        return satir[0] if satir else varsayilan
-    finally:
-        conn.close()
-
-
-def ayar_kaydet(anahtar, deger):
-    conn = baglan()
-    try:
-        conn.execute("INSERT OR REPLACE INTO ayarlar (anahtar, deger) VALUES (?,?)", (anahtar, str(deger)))
         conn.commit()
     finally:
         conn.close()
@@ -112,7 +95,7 @@ def siparis_ekle(s: dict) -> int | None:
             VALUES (?,?,?,?,?,?,?,?,?,?)""",
             (str(s.get("siparis_no", "")).strip(), str(s.get("tarih", "") or ""),
              str(s.get("urun_adi", "") or ""), str(s.get("urun_sku", "") or ""),
-             int(s.get("adet", 1) or 1), str(s.get("musteri_ad", "") or ""),
+             _adet(s.get("adet", 1)), str(s.get("musteri_ad", "") or ""),
              str(s.get("musteri_adres", "") or ""), str(s.get("musteri_il", "") or ""),
              str(s.get("musteri_telefon", "") or ""), str(s.get("durum", "Yeni") or "Yeni")))
         conn.commit()

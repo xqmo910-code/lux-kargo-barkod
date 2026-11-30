@@ -1,6 +1,4 @@
 """Etiket boyut tanımları ve varsayılan ayarlar."""
-from reportlab.lib.pagesizes import A4, A5, A6
-from reportlab.lib.units import mm
 
 # Kargo etiketi boyutları: anahtar -> (genişlik_mm, yükseklik_mm)
 KARGO_BOYUTLARI = {

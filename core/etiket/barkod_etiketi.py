@@ -1,5 +1,5 @@
 """Barkod etiketi PDF üretimi (boyut ayarlı)."""
-import random
+import secrets
 import string
 import tempfile
 from pathlib import Path
@@ -16,7 +16,7 @@ from core.etiket.fontlar import font_kaydet as _font_kaydet
 
 
 def sku_uret() -> str:
-    return "PKT-" + "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
+    return "PKT-" + "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(6))
 
 
 def barkod_etiketi_uret(siparis: dict, boyut: str, cikti_yolu, font: str = "", yazi_boyutu: str = "") -> Path:
@@ -49,4 +49,9 @@ def barkod_etiketi_uret(siparis: dict, boyut: str, cikti_yolu, font: str = "", y
     c.drawCentredString(w / 2, 4 * mm, yazi)
     c.showPage()  # sayfa başına 1 etiket
     c.save()
+    try:
+        tmp.unlink(missing_ok=True)
+        tmp.parent.rmdir()
+    except OSError:
+        pass
     return cikti_yolu

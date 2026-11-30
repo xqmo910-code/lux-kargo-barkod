@@ -1,5 +1,6 @@
 """ayarlar.json okuma/yazma."""
 import json
+import os
 from pathlib import Path
 
 from core.paths import AYARLAR
@@ -28,7 +29,9 @@ def yukle() -> dict:
 
 def kaydet(ayarlar: dict) -> None:
     AYARLAR.parent.mkdir(parents=True, exist_ok=True)
-    AYARLAR.write_text(json.dumps(ayarlar, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp = AYARLAR.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(ayarlar, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, AYARLAR)
 
 
 def al(anahtar: str, varsayilan=None):

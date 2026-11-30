@@ -14,6 +14,7 @@ class YazdirDialog(QDialog):
         self.setMinimumSize(560, 420)
         self.yazicilar = QListWidget()
         adlar = yazicilari_listele()
+        self.yazicilar_listesi = adlar
         secili = config.al("varsayilan_yazici", "")
         if adlar:
             self.yazicilar.addItems(adlar)
@@ -39,11 +40,16 @@ class YazdirDialog(QDialog):
     def _yazdir(self):
         if not self.pdf_yollari:
             return
-        if not yazicilari_listele():
+        if not self.yazicilar_listesi:
             QMessageBox.warning(self, "Yazıcı", "Yazıcı bulunamadı. Windows'ta yazıcıyı bağlayın.")
             return
+        secili = self.yazicilar.currentText()
+        if secili and secili in self.yazicilar_listesi:
+            config.ayarla("varsayilan_yazici", secili)
         gonderilen = sum(1 for p in self.pdf_yollari if pdf_yazdir(p))
-        if self.yazicilar.currentRow() >= 0:
-            config.ayarla("varsayilan_yazici", self.yazicilar.currentText())
+        if not gonderilen:
+            QMessageBox.warning(self, "Yazdırma", "Hiçbir etiket yazıcıya gönderilemedi. "
+                                "Yazıcının bağlı ve varsayılan yazıcı olduğundan emin olun.")
+            return
         QMessageBox.information(self, "Yazdırma", f"{gonderilen} etiket yazıcıya gönderildi.")
         self.accept()

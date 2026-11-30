@@ -4,3 +4,5 @@ reportlab
 platformdirs
 python-barcode
 Pillow
+requests
+cryptography

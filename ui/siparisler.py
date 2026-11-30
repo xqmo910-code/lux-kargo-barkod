@@ -18,10 +18,10 @@ SUTUN_ALIASLARI = {
     "urun_adi": ["urun adi", "urun", "urun ismi"],
     "urun_sku": ["urun sku", "urun kodu", "sku", "stok kodu"],
     "adet": ["adet", "miktar", "adet sayisi", "parca"],
-    "musteri_ad": ["musteri ad", "musteri", "musteri adi", "alici", "alici ad", "saticı adi"],
+    "musteri_ad": ["musteri ad", "musteri", "musteri adi", "alici", "alici ad", "satici adi"],
     "musteri_adres": ["adres", "acik adres", "alici adres"],
     "musteri_il": ["il", "sehir"],
-    "musteri_telefon": ["telefon", "tel", "telefon numarasi", "musteri telefon"],
+    "musteri_telefon": ["telefon", "tel", "telefonu", "telefon numarasi", "musteri telefon", "musteri telefonu", "musteri telefon numarasi"],
     "durum": ["durum", "status"],
 }
 ZORUNLU_ALANLAR = ("siparis_no", "urun_adi", "musteri_ad")
@@ -82,7 +82,9 @@ class SiparisDetayDialog(QDialog):
         for k, etiket in [("siparis_no", "Sipariş No"), ("tarih", "Tarih"), ("urun_adi", "Ürün Adı"),
                           ("urun_sku", "Ürün SKU"), ("adet", "Adet"), ("musteri_ad", "Müşteri Ad"),
                           ("musteri_adres", "Adres"), ("musteri_il", "İl"), ("musteri_telefon", "Telefon")]:
-            form.addRow(f"{etiket}:", QLineEdit(str(siparis.get(k, ""))))
+            alan = QLineEdit(str(siparis.get(k, "")))
+            alan.setReadOnly(True)  # bu pencerede sadece Durum düzenlenir
+            form.addRow(f"{etiket}:", alan)
         self.durum = QComboBox()
         self.durum.addItems(list(db.DURUMLAR))
         self.durum.setMinimumHeight(48)
@@ -116,9 +118,11 @@ class SiparislerWidget(QWidget):
         excel_btn = QPushButton("Excel'den Yükle"); excel_btn.setMinimumHeight(48)
         manuel_btn = QPushButton("Manuel Ekle"); manuel_btn.setMinimumHeight(48)
         sablon_btn = QPushButton("Örnek Şablon İndir"); sablon_btn.setMinimumHeight(48)
+        tumu_btn = QPushButton("Tümünü Seç"); tumu_btn.setMinimumHeight(48)
         excel_btn.clicked.connect(self.excel_yukle)
         manuel_btn.clicked.connect(self.manuel_ekle)
         sablon_btn.clicked.connect(self.sablon_indir)
+        tumu_btn.clicked.connect(self.tumunu_sec)
         self.arama = QLineEdit(); self.arama.setPlaceholderText("Sipariş no / müşteri adı / SKU ile ara")
         self.arama.setMinimumHeight(48)
         self.arama.textChanged.connect(self.yenile)
@@ -130,7 +134,7 @@ class SiparislerWidget(QWidget):
         self.tablo.setHorizontalHeaderLabels(["Seçim", "Sipariş No", "Tarih", "Ürün", "SKU", "Adet", "Müşteri", "İl", "Durum"])
         self.tablo.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.tablo.itemDoubleClicked.connect(self.detay_ac)
-        ust = QHBoxLayout(); ust.addWidget(excel_btn); ust.addWidget(manuel_btn); ust.addWidget(sablon_btn)
+        ust = QHBoxLayout(); ust.addWidget(excel_btn); ust.addWidget(manuel_btn); ust.addWidget(sablon_btn); ust.addWidget(tumu_btn)
         alt = QHBoxLayout(); alt.addWidget(self.arama); alt.addWidget(QLabel("Durum:"))
         alt.addWidget(self.durum_filtre)
         layout = QVBoxLayout(self); layout.addLayout(ust); layout.addLayout(alt); layout.addWidget(self.tablo)
@@ -148,8 +152,11 @@ class SiparislerWidget(QWidget):
             return
         try:
             wb = load_workbook(yol, data_only=True)
-            ws = wb.active
-            satirlar = list(ws.iter_rows(values_only=True))
+            try:
+                ws = wb.active
+                satirlar = list(ws.iter_rows(values_only=True))
+            finally:
+                wb.close()
             if not satirlar:
                 QMessageBox.warning(self, "Excel", "Excel boş.")
                 return
@@ -157,12 +164,22 @@ class SiparislerWidget(QWidget):
             baslik_idx, esleme = None, {}
             for idx, satir in enumerate(satirlar[:5]):
                 basliklar = [_normalize(_hucre(c)) for c in satir]
-                aday = {}
+                # En uzun eşleşen alias kazanır; her sütun/alan tek kez
+                # atanır ("Müşteri Telefonu" -> musteri_telefon, ad değil).
+                adaylar = []
                 for alan, aliaslar in SUTUN_ALIASLARI.items():
                     for i, b in enumerate(basliklar):
-                        if b and any(b == a or b.startswith(a + " ") or a.startswith(b + " ") for a in aliaslar):
-                            aday[alan] = i
-                            break
+                        if not b:
+                            continue
+                        for a in aliaslar:
+                            if b == a or b.startswith(a + " ") or a.startswith(b + " "):
+                                adaylar.append((len(a), alan, i))
+                aday = {}
+                kullanilan_sutun = set()
+                for _, alan, i in sorted(adaylar, reverse=True):
+                    if alan not in aday and i not in kullanilan_sutun:
+                        aday[alan] = i
+                        kullanilan_sutun.add(i)
                 if "siparis_no" in aday:
                     baslik_idx, esleme = idx, aday
                     break
@@ -243,6 +260,15 @@ class SiparislerWidget(QWidget):
             ana = self.window()
             if ana and hasattr(ana, "bas_secimi_yenile"):
                 ana.bas_secimi_yenile()
+
+    def tumunu_sec(self):
+        """Listede görünen (arama/durum filtresine uyan) tüm siparişleri seç."""
+        siparisler = db.siparisleri_listele(self.arama.text(), self.durum_filtre.currentText())
+        self.secililer = [s["id"] for s in siparisler]
+        self.yenile()
+        ana = self.window()
+        if ana and hasattr(ana, "bas_secimi_yenile"):
+            ana.bas_secimi_yenile()
 
     def secili_siparisler(self) -> list[dict]:
         return [s for sid in self.secililer if (s := db.siparis_get_id(sid))]

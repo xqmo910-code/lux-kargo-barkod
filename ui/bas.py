@@ -12,8 +12,6 @@ from core.paths import PDF_OUTPUT, pdf_yolu
 class BasWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.kargo_secili = False
-        self.barkod_secili = False
         self.sayi = QLabel("0 sipariş seçildi")
         self.kargo_kart = QPushButton("Kargo Etiketi")
         self.barkod_kart = QPushButton("Barkod")
@@ -40,10 +38,6 @@ class BasWidget(QWidget):
             f"Kargo: {config.al('kargo_boyutu', 'A5 (148x210)')} | Barkod: {config.al('barkod_boyutu', '50x25')} | "
             f"{config.al('font_ayari', 'Liberation Sans')} {config.al('yazi_boyutu', 'Normal (11pt)')} | "
             f"Kopya: {config.al('kopya_sayisi', 1)}")
-        try:
-            self.sayi.setText(self.sayi.text().split(' | ')[0])
-        except Exception:
-            pass
 
     def _kart_stil(self):
         for kart in (self.kargo_kart, self.barkod_kart):

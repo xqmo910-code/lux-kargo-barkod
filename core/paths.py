@@ -3,6 +3,7 @@
 ASLA hardcode yol kullanılmaz; tüm yollar platformdirs üzerinden üretilir.
 """
 import os
+import re
 from pathlib import Path
 from datetime import datetime
 
@@ -23,5 +24,5 @@ def pdf_yolu(siparis_no: str, etiket_tipi: str) -> Path:
     simdi = datetime.now()
     klasor = PDF_OUTPUT / f"{simdi.year:04d}" / f"{simdi.month:02d}"
     os.makedirs(klasor, exist_ok=True)
-    temiz_no = str(siparis_no).strip().replace("/", "-")
+    temiz_no = re.sub(r'[\\/:*?"<>|]+', "-", str(siparis_no).strip()).strip(". ") or "siparis"
     return klasor / f"{temiz_no}_{etiket_tipi}.pdf"
