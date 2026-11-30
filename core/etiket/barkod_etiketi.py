@@ -33,13 +33,20 @@ def barkod_etiketi_uret(siparis: dict, boyut: str, cikti_yolu) -> Path:
     tmp = Path(tempfile.mkdtemp(prefix="luxbarkod_")) / "barkod.png"
     barcode.get("code128", sku, writer=ImageWriter()).save(str(tmp.with_suffix("")),
         {"module_width": 0.35, "module_height": 10, "font_size": 9, "text_distance": 2, "write_text": False})
+    from reportlab.pdfbase.pdfmetrics import stringWidth
     c = canvas.Canvas(str(cikti_yolu), pagesize=(w, h))
     bw = w - 10 * mm
     bh = h - 16 * mm if h > 20 * mm else h - 12 * mm
     c.drawImage(str(tmp), 5 * mm, 8 * mm, width=bw, height=bh, mask="auto")
-    c.setFont(font, 9)
     urun = str(siparis.get("urun_adi", "") or "")[:20]
-    c.drawCentredString(w / 2, 4 * mm, f"{urun}  |  {sku}")
+    yazi = f"{urun}  |  {sku}"
+    # Yazıyı sığdır: genişlik > sayfa-6mm ise fontu küçült
+    max_gen = w - 6 * mm
+    boyut_pt = 9
+    while boyut_pt > 4 and stringWidth(yazi, font, boyut_pt) > max_gen:
+        boyut_pt -= 0.5
+    c.setFont(font, boyut_pt)
+    c.drawCentredString(w / 2, 4 * mm, yazi)
     c.showPage()  # sayfa başına 1 etiket
     c.save()
     return cikti_yolu
