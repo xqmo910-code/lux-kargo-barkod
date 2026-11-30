@@ -45,7 +45,7 @@ class BasWidget(QWidget):
         if not db.firma_var_mi():
             QMessageBox.warning(self, "Firma Bilgileri", "Önce firma bilgini bir kere yaz")
             return
-        ana = self.parent()
+        ana = self.window()  # QTabWidget'a taşınınca parent() MainWindow değil
         siparisler = ana.siparisler_widget.secili_siparisler() if ana and hasattr(ana, "siparisler_widget") else []
         if not siparisler:
             QMessageBox.warning(self, "Uyarı", "Önce Siparişler sekmesinden sipariş seçin.")

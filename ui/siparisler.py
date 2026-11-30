@@ -103,8 +103,9 @@ class SiparisDetayDialog(QDialog):
         QMessageBox.information(self, "Kaydedildi", "Durum güncellendi.")
 
     def _bas(self):
-        if self.parent() and hasattr(self.parent(), "bas_sekmesine_gec"):
-            self.parent().bas_sekmesine_gec(self.siparis["id"])
+        ana = self.window()
+        if ana and hasattr(ana, "bas_sekmesine_gec"):
+            ana.bas_sekmesine_gec(self.siparis["id"])
         self.accept()
 
 
@@ -239,8 +240,9 @@ class SiparislerWidget(QWidget):
                 self.secililer.append(sid)
             elif item.checkState() != Qt.CheckState.Checked and sid in self.secililer:
                 self.secililer.remove(sid)
-            if self.parent() and hasattr(self.parent(), "bas_secimi_yenile"):
-                self.parent().bas_secimi_yenile()
+            ana = self.window()
+            if ana and hasattr(ana, "bas_secimi_yenile"):
+                ana.bas_secimi_yenile()
 
     def secili_siparisler(self) -> list[dict]:
         return [s for sid in self.secililer if (s := db.siparis_get_id(sid))]
