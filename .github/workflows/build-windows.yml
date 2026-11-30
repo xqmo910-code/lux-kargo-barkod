@@ -15,7 +15,7 @@ jobs:
       - name: Bağımlılıkları kur
         run: pip install -r requirements.txt pyinstaller
       - name: PyInstaller ile exe üret
-        run: python -m PyInstaller --onefile --windowed --name LuxKargoBarkod main.py
+        run: python -m PyInstaller build.spec
       - name: Artifact yükle
         uses: actions/upload-artifact@v4
         with:
