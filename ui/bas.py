@@ -61,6 +61,7 @@ class BasWidget(QWidget):
         firma = db.firma_get_all()
         boyut = config.al("barkod_boyutu", "50x25")
         sayac = 0
+        uretilen_yollar = []
         for s in siparisler:
             for tip in tipler:
                 if tip == "kargo":
@@ -69,6 +70,7 @@ class BasWidget(QWidget):
                 else:
                     yol = pdf_yolu(s["siparis_no"], "barkod")
                     barkod_etiketi_uret(s, boyut, yol)
+                uretilen_yollar.append(yol)
                 db.etiket_log_ekle(s["siparis_no"], tip, yol)
                 db.siparis_guncelle(s["id"], {"durum": "Basıldı"})
                 sayac += 1
@@ -84,6 +86,5 @@ class BasWidget(QWidget):
             PDF_OUTPUT.mkdir(parents=True, exist_ok=True)
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(PDF_OUTPUT)))
         elif kutu.clickedButton() == yazici_btn:
-            PDF_OUTPUT.mkdir(parents=True, exist_ok=True)
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(PDF_OUTPUT)))
-            QMessageBox.information(self, "Yazıcıya Gönder", "PDF'ler hazır. Yazdırma için PDF dosyasını yazıcıya gönderin.")
+            from ui.yazdir import YazdirDialog
+            YazdirDialog(uretilen_yollar, self).exec()
